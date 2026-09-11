@@ -53,8 +53,8 @@
   .result-box { background: #f0fdf4; border-radius: 14px; padding: 16px; }
   .result-row { display: flex; justify-content: space-between; padding: 4px 0; }
   .result-divider { border-top: 1px solid #bbf7d0; margin: 6px 0; padding-top: 6px; }
-  input[type="number"] { width: 100%; border: 2px solid #e5e7eb; border-radius: 14px; padding: 12px; font-size: 18px; outline: none; }
-  input[type="number"]:focus { border-color: #3b82f6; }
+  input[type="number"], input[type="text"][inputmode="decimal"] { width: 100%; border: 2px solid #e5e7eb; border-radius: 14px; padding: 12px; font-size: 18px; outline: none; }
+  input[type="number"]:focus, input[type="text"][inputmode="decimal"]:focus { border-color: #3b82f6; }
   .stake-btn { padding: 8px 14px; border-radius: 10px; font-size: 14px; font-weight: 700; border: 2px solid #e5e7eb; background: #fff; color: #4b5563; cursor: pointer; }
   .stake-btn.active { border-color: #3b82f6; background: #dbeafe; color: #1d4ed8; }
   .stake-grid { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -155,11 +155,18 @@ function fallbackCopy(t){
 }
 
 
+let syncMode = false;
 function syncBanca(){
-  const nueva = prompt("Banca del bot (ver /status en Telegram):", state.banca);
-  if(nueva !== null && !isNaN(parseInt(nueva)) && parseInt(nueva) > 0){
-    state.banca = parseInt(nueva);
+  syncMode = !syncMode;
+  render();
+}
+function aplicarSync(){
+  const input = document.getElementById("syncInput");
+  const val = parseInt((input.value||"").replace(/\D/g,""));
+  if(val && val > 0){
+    state.banca = val;
     if(state.banca<80000)state.reducido=true; else if(state.banca>=90000)state.reducido=false;
+    syncMode = false;
     persist(); render();
   }
 }
@@ -181,7 +188,11 @@ function render(){
           ${state.reducido?'<span class="badge badge-yellow">⚠️ Reducido</span>':''}
           ${state.banca<60000?'<span class="badge badge-red">🛑 STOP</span>':''}
         </div>
-        <p class="text-3xl bold">$${fmt(state.banca)} <button class="back-btn" style="font-size:12px;padding:4px 8px;margin-left:8px" onclick="syncBanca()">📡 Sync banca</button></p>
+        <p class="text-3xl bold">$${fmt(state.banca)} <button class="back-btn" style="font-size:12px;padding:4px 8px;margin-left:8px" onclick="syncBanca()">${syncMode?'✕ Cancelar':'📡 Sync'}</button></p>
+        ${syncMode?`<div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+          <input type="text" id="syncInput" inputmode="numeric" pattern="[0-9]*" placeholder="${state.banca}" style="flex:1;border:2px solid #3b82f6;border-radius:10px;padding:10px;font-size:18px;font-weight:bold">
+          <button class="btn btn-primary" style="padding:10px 16px;white-space:nowrap" onclick="aplicarSync()">✅ Aplicar</button>
+        </div><p class="text-xs text-gray" style="margin-top:4px">Copiar valor de /status en Telegram</p>`:''}
         <div class="flex gap2 mt2 text-sm text-gray">
           <span>P&L: <strong class="${totalPL>=0?'text-green':'text-red'}">$${fmt(totalPL)}</strong></span>
           <span>Hit: <strong>${hit}%</strong></span>
@@ -210,11 +221,11 @@ function render(){
     } else if(step===4){
       html+=`<div class="card"><h2 class="text-lg bold mb3">Datos del pick</h2>
         <label class="text-sm text-gray">Cuota</label>
-        <input type="number" id="cuotaInput" inputmode="decimal" step="0.01" placeholder="1.55" value="${cuota}" oninput="cuota=this.value" class="mb3" style="margin-top:4px">
+        <input type="text" id="cuotaInput" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" placeholder="1.55" value="${cuota}" oninput="cuota=this.value.replace(',','.')" class="mb3" style="margin-top:4px">
         <label class="text-sm text-gray">Stake del tipster</label>
         <div class="stake-grid mt2 mb3">`;
       [0.5,1,2,3,4,5,10,20,50].forEach(s=>{html+=`<button class="stake-btn ${stakeT==String(s)?'active':''}" onclick="stakeT='${s}';render()">${s}</button>`;});
-      html+=`<input type="number" inputmode="decimal" placeholder="otro" value="${stakeT}" oninput="stakeT=this.value" style="width:60px;padding:8px;border:2px solid #e5e7eb;border-radius:10px;font-size:14px"></div>`;
+      html+=`<input type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" placeholder="otro" value="${stakeT}" oninput="stakeT=this.value.replace(',','.')" style="width:60px;padding:8px;border:2px solid #e5e7eb;border-radius:10px;font-size:14px"></div>`;
       if(regla==="R6"){html+=`<div class="check-row mb3"><input type="checkbox" id="destCheck" ${destacado?'checked':''} onchange="destacado=this.checked"><label class="semibold" for="destCheck">⭐ Marcado como destacado</label></div>`;}
       html+=`<button class="btn btn-primary" onclick="evaluar()">Evaluar →</button></div>`;
     } else if(step===5&&resultado){
