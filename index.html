@@ -73,16 +73,15 @@
 <body>
 <div id="app" class="p4"></div>
 <script>
-const STAKING={"≤0.5":0.08,"1":0.03,"2-3":0.0075,"4":0.0075,"5-10":0.08,"11+":0.08};
-const STAKING_RED = Object.fromEntries(Object.entries(STAKING).map(([k,v])=>[k,v/2]));
+const STAKING={"≤0.5":0.08,"1":0.03,"2-3":0,"4":0.03,"5-10":0,"11+":0.03};
+const STAKING_RED = {"≤0.5":0.04,"1":0.015,"2-3":0,"4":0.015,"5-10":0,"11+":0.015};
 const REGLAS = [
-  {id:"R1",label:"Over 1.5",desc:"Más de 1.5 (goles, tiros, etc.)"},
-  {id:"R2",label:"Over 9.5",desc:"Más de 9.5 (corners, etc.)"},
-  {id:"R3",label:"Sí/No",desc:"Ambos anotan: Sí o No"},
-  {id:"R4",label:"Doble Oport.",desc:"1X, X2, 12"},
-  {id:"R5",label:"Local gana",desc:"Resultado: 1"},
-  {id:"R6",label:"Stake≥4 + ⭐",desc:"Stake alto Y destacado"},
-  {id:"R7",label:"Handicap ≤1.55",desc:"Hándicap con cuota ≤ 1.55"}
+  {id:"R1",label:"Over 1.5",desc:"Más de 1.5 (cualquier métrica, excl. visitante)"},
+  {id:"R2",label:"Over 9.5",desc:"Más de 9.5 (cualquier métrica)"},
+  {id:"R5",label:"Local gana",desc:"Resultado: 1 (excluye avanza/clasifica)"},
+  {id:"R6",label:"Stake 4 o ≥11",desc:"Pronóstico del día / máxima convicción"},
+  {id:"R7",label:"Handicap",desc:"Cualquier handicap (sin filtro de cuota)"},
+  {id:"R8",label:"Sí/No goles",desc:"Mercado si/no con métrica goles"}
 ];
 
 function stakeNivel(s){if(s<=.5)return"≤0.5";if(s<=1)return"1";if(s<=3)return"2-3";if(s<=4)return"4";if(s<=10)return"5-10";return"11+";}
@@ -92,23 +91,23 @@ function fmt(n){return n.toLocaleString("es-CL");}
 
 let state = load("te-state", {banca:100000,reducido:false,apostadoHoy:0,diaActual:null,rachasHoy:0});
 let history = load("te-hist", []);
-let view = "main", step = 0, regla = null, stakeT = "", cuota = "", destacado = false, resultado = null;
+let view = "main", step = 0, regla = null, stakeT = "", cuota = "", resultado = null;
 
 // Day reset
 const hoy = new Date().toISOString().slice(0,10);
 if(state.diaActual !== hoy){state.apostadoHoy=0;state.diaActual=hoy;state.rachasHoy=0;persist();}
 
 function persist(){save("te-state",state);save("te-hist",history.slice(-200));}
-function resetPick(){step=0;regla=null;stakeT="";cuota="";destacado=false;resultado=null;}
+function resetPick(){step=0;regla=null;stakeT="";cuota="";resultado=null;}
 
 function evaluar(){
   const sk=parseFloat(stakeT)||0, q=parseFloat(cuota)||0;
   if(!q||!sk){resultado={apostar:false,razon:"Faltan datos (stake o cuota)"};step=5;render();return;}
-  if(regla==="R6"&&(sk<4||!destacado)){resultado={apostar:false,razon:"R6 requiere stake ≥ 4 Y destacado"};step=5;render();return;}
-  if(regla==="R7"&&q>1.55){resultado={apostar:false,razon:"R7 requiere cuota ≤ 1.55"};step=5;render();return;}
+  if(regla==="R6"&&sk!==4&&sk<11){resultado={apostar:false,razon:"R6 requiere stake 4 o stake ≥ 11"};step=5;render();return;}
+  if(regla==="R1"){/* sin validación extra de cuota */}
   if(state.banca<60000){resultado={apostar:false,razon:"🛑 STOP L3: banca bajo $60.000"};step=5;render();return;}
   if(state.rachasHoy>=3){resultado={apostar:false,razon:"Pausa L1: 3 pérdidas consecutivas hoy"};step=5;render();return;}
-  const nivel=stakeNivel(sk), tabla=state.reducido?STAKING_RED:STAKING, pct=tabla[nivel], monto=Math.round(state.banca*pct);
+  const nivel=stakeNivel(sk), tabla=state.reducido?STAKING_RED:STAKING, pct=tabla[nivel], monto=Math.round(Math.round(state.banca*pct)/50)*50;
   if(state.apostadoHoy+monto>state.banca*.15){resultado={apostar:false,razon:"Cap diario (15%) alcanzado"};step=5;render();return;}
   resultado={apostar:true,monto,nivel,pct:(pct*100).toFixed(2),regla,cuota:q,stakeT:sk};step=5;render();
 }
@@ -226,7 +225,6 @@ function render(){
         <div class="stake-grid mt2 mb3">`;
       [0.5,1,2,3,4,5,10,20,50].forEach(s=>{html+=`<button class="stake-btn ${stakeT==String(s)?'active':''}" onclick="stakeT='${s}';render()">${s}</button>`;});
       html+=`<input type="text" inputmode="decimal" pattern="[0-9]*[.,]?[0-9]*" placeholder="otro" value="${stakeT}" oninput="stakeT=this.value.replace(',','.')" style="width:60px;padding:8px;border:2px solid #e5e7eb;border-radius:10px;font-size:14px"></div>`;
-      if(regla==="R6"){html+=`<div class="check-row mb3"><input type="checkbox" id="destCheck" ${destacado?'checked':''} onchange="destacado=this.checked"><label class="semibold" for="destCheck">⭐ Marcado como destacado</label></div>`;}
       html+=`<button class="btn btn-primary" onclick="evaluar()">Evaluar →</button></div>`;
     } else if(step===5&&resultado){
       if(resultado.apostar){
